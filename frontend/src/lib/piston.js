@@ -1,65 +1,55 @@
-// Piston API is a service for code execution
 
-const PISTON_API = "https://emkc.org/api/v2/piston";
+const WANDBOX_API = "https://wandbox.org/api/compile.json";
 
-const LANGUAGE_VERSIONS = {
-  javascript: { language: "javascript", version: "18.15.0" },
-  python: { language: "python", version: "3.10.0" },
-  java: { language: "java", version: "15.0.2" },
+const LANGUAGE_COMPILERS = {
+  javascript: "nodejs-20.17.0",
+  python: "cpython-3.10.22",
+  java: "openjdk-jdk-22+36",
 };
 
-/**
- * @param {string} language - programming language
- * @param {string} code - source code to executed
- * @returns {Promise<{success:boolean, output?:string, error?: string}>}
- */
 export async function executeCode(language, code) {
   try {
-    const languageConfig = LANGUAGE_VERSIONS[language];
+    const compiler = LANGUAGE_COMPILERS[language];
 
-    if (!languageConfig) {
+    if (!compiler) {
       return {
         success: false,
         error: `Unsupported language: ${language}`,
       };
     }
 
-    const response = await fetch(`${PISTON_API}/execute`, {
+    const response = await fetch(WANDBOX_API, {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
       },
       body: JSON.stringify({
-        language: languageConfig.language,
-        version: languageConfig.version,
-        files: [
-          {
-            name: `main.${getFileExtension(language)}`,
-            content: code,
-          },
-        ],
+        compiler,
+        code,
+        stdin: "",
       }),
     });
 
     if (!response.ok) {
-  const errorDetails = await response.text();
-
-  return {
-    success: false,
-    error: `Piston API Error (${response.status}): ${errorDetails}`,
-  };
-}
+      return {
+        success: false,
+        error: `Wandbox API Error: ${response.status}`,
+      };
+    }
 
     const data = await response.json();
 
-    const output = data.run.output || "";
-    const stderr = data.run.stderr || "";
+    const output = data.program_output || "";
+    const errors = [
+      data.compiler_error,
+      data.program_error,
+    ].filter(Boolean).join("\n");
 
-    if (stderr) {
+    if (String(data.status) !== "0" || errors) {
       return {
         success: false,
-        output: output,
-        error: stderr,
+        output,
+        error: errors || `Execution failed: ${data.status}`,
       };
     }
 
@@ -67,6 +57,7 @@ export async function executeCode(language, code) {
       success: true,
       output: output || "No output",
     };
+
   } catch (error) {
     return {
       success: false,
@@ -75,14 +66,3 @@ export async function executeCode(language, code) {
   }
 }
 
-function getFileExtension(language) {
-  const extensions = {
-    javascript: "js",
-    python: "py",
-    java: "java",
-  };
-
-  return extensions[language] || "txt";
-}
-
-// Checked Piston API rate limits HTTP status handling.
