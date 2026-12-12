@@ -42,11 +42,13 @@ export async function executeCode(language, code) {
     });
 
     if (!response.ok) {
-      return {
-        success: false,
-        error: `HTTP error! status: ${response.status}`,
-      };
-    }
+  const errorDetails = await response.text();
+
+  return {
+    success: false,
+    error: `Piston API Error (${response.status}): ${errorDetails}`,
+  };
+}
 
     const data = await response.json();
 
